@@ -14,7 +14,10 @@ function counts(obj,k){obj[k]=(obj[k]||0)+1}
 function topics(s){return s.toLowerCase().split(/[^\p{L}\p{N}+#]+/u).filter(t=>t.length>1&&!['and','with','for','the','from'].includes(t)).slice(0,8).map(t=>t.length>4?t.replace(/s$/,''):t)}
 async function search(q,min,max,face){
  const words=topics(q),seen=new Map(),sources={},checks={};
- const relevant=(s)=>words.some(w=>String(s||'').toLowerCase().includes(w));
+ const groups=['robot robotics robotic humanoid mechatronics','fitness bodyweight bodybuilding trainer strength powerlifting workout calisthenics weightlifting cardio','cooking cuisine cook chef recipe baking foodie culinary cookbook','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
+ const parts=words.map(w=>groups.find(g=>g.split(' ').includes(w))?.split(' ')||[w]);
+ const relevant=(s)=>{let toks=String(s||'').toLowerCase().replace(/https?:\/\/\S+/g,' ').split(/[^\p{L}\p{N}+#]+/u);return parts.length>0&&parts.filter(g=>g.some(w=>toks.some(t=>t===w||w.length>=4&&t.startsWith(w)))).length>=Math.min(2,parts.length)};
+ const seeds=[];
  function add(h,key,label,url,weight=1){
    h=String(h||'').trim().replace(/^@/,'');
    if(!/^\w{1,15}$/.test(h)||/^(?:i|search|home|share|intent|twitter|about|x|hashtag|messages|explore|settings|notifications|privacy|login|signup)$/i.test(h)||!/^https:\/\//.test(url))return;
@@ -54,7 +57,7 @@ async function search(q,min,max,face){
   })
  }),
  source('Wikipedia',async key=>{
-  let a=await get('https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch='+enc(q+' "is a"')+'&gsrlimit=36&prop=pageprops&ppprop=wikibase_item',3200);
+  let a=await get('https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch='+enc('"'+q+'" ("YouTuber" OR "influencer" OR "content creator" OR "presenter")')+'&gsrlimit=50&prop=pageprops&ppprop=wikibase_item',3200);
   let ids=Object.values(a.query?.pages||{}).map(r=>r.pageprops?.wikibase_item).filter(id=>/^Q\d+$/.test(id));
   if(!ids.length)return;
   let entities=await get('https://www.wikidata.org/w/api.php?action=wbgetentities&props=claims%7Clabels&languages=en&format=json&ids='+ids.join('%7C'),3700);
@@ -74,7 +77,7 @@ async function search(q,min,max,face){
    let u=data?.profile||data?.user;
    if(!u?.screen_name){
      try{
-      let t=await get(base+'profile/'+a.h+'/statuses?count=45&with_replies=1',4200);
+      let t=await get(base+'profile/'+a.h+'/statuses?count=90&with_replies=1',4200);
       cache.set(a.h.toLowerCase(),t);
       let own=t.results?.find(t=>t.author?.screen_name?.toLowerCase()===a.h.toLowerCase());
       u=own?.author||t.profile;
@@ -92,26 +95,46 @@ async function search(q,min,max,face){
    }
    if(!u||!Number.isInteger(u.followers)||String(u.screen_name).toLowerCase()!==a.h.toLowerCase()){unresolved.push({username:a.h,source:a.refs[0]});return}
    counts(checks,'Profiles');
+   if(!u.protected&&!q.startsWith('@')&&(relevant(u.description+' '+u.name)||a.refs[0].key==='Wikipedia'||a.refs[0].key==='Podcast'))seeds.push({h:a.h,rank:(relevant(u.description+' '+u.name)?50:0)+(a.refs[0].key==='Wikipedia'?3:0)+Math.log10(u.followers+1)})
    if(u.followers<min||u.followers>=max){out++;return}
    if(u.protected||['organization','government'].includes(u.verification?.type))return;
    const bio=cut(u.description,210);
-   candidates.push({username:u.screen_name,name:cut(u.name,55)||u.screen_name,followers:u.followers,bio,source:a.refs[0],score:(relevant(bio)?9:0)+Math.min(8,a.weight)})
+   candidates.push({bioMatch:relevant(bio+' '+u.name),username:u.screen_name,name:cut(u.name,55)||u.screen_name,followers:u.followers,bio,source:a.refs[0],score:(relevant(bio)?9:0)+Math.min(8,a.weight)})
  });
+ const network=new Set();
+ await parallel(seeds.sort((a,b)=>b.rank-a.rank).slice(0,4),3,async ({h})=>{
+   try{
+    let follow=await get(base+'profile/'+h+'/following?count=80',4500);
+    counts(checks,'Public networks');
+    for(let u of follow.results||[]){
+     let name=u.screen_name,handle=String(name).toLowerCase();
+     if(!/^\w{1,15}$/.test(name||'')||seen.has(handle)||network.has(handle)||u.protected||!Number.isInteger(u.followers)||['organization','government'].includes(u.verification?.type)||!relevant(u.description+' '+u.name))continue;
+     network.add(handle);counts(sources,'X network');
+     if(u.followers<min||u.followers>=max){out++;continue}
+     candidates.push({bioMatch:true,username:name,name:cut(u.name,55)||name,followers:u.followers,bio:cut(u.description,210),source:{key:'X network',label:'Topic in profile · followed by @'+h,url:'https://x.com/'+h+'/following'},score:10+Math.min(4,Math.log10(u.followers+1))});
+    }
+   }catch(e){counts(checks,'Network unavailable')}
+ })
  candidates.sort((a,b)=>b.score-a.score||a.username.localeCompare(b.username));
- let results=candidates.slice(0,9);
- await parallel(results,4,async a=>{
-  let resp;try{resp=cache.get(a.username.toLowerCase())||await get(base+'profile/'+a.username+'/statuses?count=45&with_replies=1',4800)}catch(e){counts(checks,'Timeline '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
-  let statuses=(resp?.results||[]).filter(t=>t.type==='status'&&t.author?.screen_name?.toLowerCase()===a.username.toLowerCase()&&!t.replying_to&&!t.replying_to_status&&!t.repost&&!t.retweet&&!/^RT @/.test(t.text||'')&&/^\d+$/.test(t.id));
+ let results=candidates.slice(0,12);
+ await parallel(results,5,async a=>{
+  let resp;try{resp=cache.get(a.username.toLowerCase())||await get(base+'profile/'+a.username+'/statuses?count=90&with_replies=1',4800)}catch(e){counts(checks,'Timeline '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
+  const clean=(resp)=>(resp?.results||[]).filter(t=>!t.reposted_by&&t.type==='status'&&t.author?.screen_name?.toLowerCase()===a.username.toLowerCase()&&!t.replying_to&&!t.replying_to_status&&!t.repost&&!t.retweet&&!/^RT @/.test(t.text||'')&&/^\d+$/.test(t.id));
+  let statuses=clean(resp);
+  if(statuses.length>0&&statuses.length<18&&resp.cursor?.bottom)try{let next=await get(base+'profile/'+a.username+'/statuses?count=90&with_replies=1&cursor='+enc(resp.cursor.bottom),3500);statuses.push(...clean(next))}catch{}
   if(statuses.length)counts(checks,'Timelines');
   let list=[...new Map(statuses.map(p=>[p.id,p])).values()].sort((a,b)=>b.created_timestamp-a.created_timestamp);
   const video=t=>!!(t.media?.videos?.length||t.media?.all?.some(x=>x.type==='video'));
   let hits=list.filter(p=>relevant(p.text)),clip=hits.find(video)||list.find(video),example=hits[0];
-  a.hits=hits.length;a.scanned=list.length;a.clip=clip?.id;a.example=example?.id;a.excerpt=cut(example?.text,160);
+  a.group=/^(?:weekly |daily )?(?:podcast|newsletter|news[ :])|official account|official page|managed by|hosted by/i.test(a.bio);a.hits=hits.length;a.scanned=list.length;a.clip=clip?.id;a.example=example?.id;a.excerpt=cut(example?.text,160);
   a.p=list.filter(t=>Number.isFinite(t.created_timestamp)&&t.created_timestamp>0&&t.created_timestamp<=(Date.now()/1000-86400)).slice(0,15).filter(t=>Number.isInteger(t.views)&&t.views>0&&Number.isInteger(t.replies)&&t.replies>=0).map(t=>[new Date(t.created_timestamp*1000).toISOString().slice(0,10),t.views,t.replies,t.id]);
   a.good=a.p.filter(([,v,r])=>r>=11&&r*2000>=v).length;
-  a.score+=a.good*2+Math.min(5,hits.length)*3+(clip?(face?16:3):0)+(a.p.length===15?4:0)
+  a.score-=(a.group?20:0);a.score+=a.good*2+Math.min(5,hits.length)*3+(clip?(face?16:3):0)+(a.p.length===15?4:0)
  })
- return {q,at:new Date().toISOString(),sources,checks,found:seen.size,checked:picked.length,out,results:results.sort((a,b)=>b.score-a.score),unresolved:unresolved.slice(0,9)}
+ const original=results.length;
+ if(!q.startsWith('@'))results=results.filter(r=>(r.bioMatch||r.hits>=2||r.hits>0&&r.source.key==='Podcast')&&r.p.some(t=>Date.parse(t[0])>Date.now()-90*86400000));
+ checks['Filtered for topic or recency']=original-results.length;
+ return {q,at:new Date().toISOString(),sources,checks,found:seen.size+network.size,checked:picked.length+network.size,out,results:results.sort((a,b)=>b.score-a.score),unresolved:unresolved.slice(0,9)}
 }
 module.exports=async (req,res)=>{
  const origin=req.headers.origin;
