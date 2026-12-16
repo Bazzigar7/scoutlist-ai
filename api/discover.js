@@ -34,13 +34,13 @@ async function search(q,min,max,face){
   let data=await get('https://dev.to/api/articles?tag='+enc(tag)+'&per_page=70');
   for(const p of data)if(p.user?.twitter_username&&!p.organization)add(p.user.twitter_username,key,p.title,p.url,4)
  }),
- source('Bluesky',async key=>{
-  let a=await get('https://api.fxbsky.app/2/search?q='+enc(q+' domain:x.com')+'&feed=latest&count=60');
-  for(const p of a.results||[])links([p.text,p.external?.url,p.card?.url,...(p.raw_text?.facets||[]).map(t=>t.replacement)].join(' '),key,p.text,p.url,3)
+ source('Discussions',async key=>{
+  let j=await get('https://hn.algolia.com/api/v1/search_by_date?tags=comment&query='+enc(q+' x.com')+'&hitsPerPage=100');
+  for(const p of j.hits||[])if(relevant(p.comment_text))links(p.comment_text,key,p.story_title,'https://news.ycombinator.com/item?id='+p.objectID,1)
  }),
  source('Podcast',async key=>{
   let a=await get('https://itunes.apple.com/search?term='+enc(q)+'&media=podcast&entity=podcastEpisode&country=us&limit=100');
-  for(const p of a.results||[]){if(!relevant(p.trackName+' '+p.collectionName))continue;links(p.description||p.shortDescription,key,p.trackName,p.trackViewUrl||p.collectionViewUrl,1)}
+  for(const p of a.results||[]){if(!relevant(p.trackName+' '+p.collectionName+' '+p.description))continue;links(p.description||p.shortDescription,key,p.trackName,p.trackViewUrl||p.collectionViewUrl,1)}
  }),
  source('HN',async key=>{
   let a=await get('https://hn.algolia.com/api/v1/search_by_date?tags=story&query='+enc(q+' x.com')+'&hitsPerPage=60');
@@ -70,11 +70,11 @@ async function search(q,min,max,face){
  for(let a of ranked){let key=a.refs[0].key;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(a)}
  for(let i=0;i<20&&picked.length<15;i++)for(const group of bins.values())if(group[i]&&picked.length<15)picked.push(group[i])
  await parallel(picked,5,async a=>{
-   let data;try{data=await get(base+'profile/'+a.h,3300)}catch(e){counts(checks,'Profile '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
+   let data;try{data=await get(base+'profile/'+a.h+'?about_account=1',3200)}catch(e){counts(checks,'Profile '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
    let u=data?.profile||data?.user;
    if(!u?.screen_name){
      try{
-      let t=await get(base+'profile/'+a.h+'/statuses?count=30',3600);
+      let t=await get(base+'profile/'+a.h+'/statuses?count=45&with_replies=1',4200);
       cache.set(a.h.toLowerCase(),t);
       let own=t.results?.find(t=>t.author?.screen_name?.toLowerCase()===a.h.toLowerCase());
       u=own?.author||t.profile;
@@ -84,6 +84,11 @@ async function search(q,min,max,face){
    if(!u?.screen_name){
      let post=a.refs.map(r=>r.url.match(/^https:\/\/x\.com\/\w+\/status\/(\d+)/)?.[1]).find(Boolean);
      if(post)try{let result=await get(base+'status/'+post,2800);u=result.status?.author;counts(checks,'Author from post')}catch(e){counts(checks,'Post unavailable')}
+   }
+   if(!u?.screen_name&&!cache.has(a.h.toLowerCase())){
+     try{let m=await get(base+'profile/'+a.h+'/media?count=5',2300);
+     u=m.results?.find(t=>t.author?.screen_name?.toLowerCase()===a.h.toLowerCase())?.author;
+     if(u)counts(checks,'Author from media')}catch(e){counts(checks,'Media '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
    }
    if(!u||!Number.isInteger(u.followers)||String(u.screen_name).toLowerCase()!==a.h.toLowerCase()){unresolved.push({username:a.h,source:a.refs[0]});return}
    counts(checks,'Profiles');
@@ -95,7 +100,7 @@ async function search(q,min,max,face){
  candidates.sort((a,b)=>b.score-a.score||a.username.localeCompare(b.username));
  let results=candidates.slice(0,9);
  await parallel(results,4,async a=>{
-  let resp;try{resp=cache.get(a.username.toLowerCase())||await get(base+'profile/'+a.username+'/statuses?count=32',4800)}catch(e){counts(checks,'Timeline '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
+  let resp;try{resp=cache.get(a.username.toLowerCase())||await get(base+'profile/'+a.username+'/statuses?count=45&with_replies=1',4800)}catch(e){counts(checks,'Timeline '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
   let statuses=(resp?.results||[]).filter(t=>t.type==='status'&&t.author?.screen_name?.toLowerCase()===a.username.toLowerCase()&&!t.replying_to&&!t.replying_to_status&&!t.repost&&!t.retweet&&!/^RT @/.test(t.text||'')&&/^\d+$/.test(t.id));
   if(statuses.length)counts(checks,'Timelines');
   let list=[...new Map(statuses.map(p=>[p.id,p])).values()].sort((a,b)=>b.created_timestamp-a.created_timestamp);
