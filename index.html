@@ -94,10 +94,10 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--green);margin:0}
 <section class="panel" id="analysis" aria-live="polite"></section></div></section>
 <section id="discover">
 <div class="bar" id="tray" hidden><div><h2>My shortlist</h2><p class="muted" id="traynote" style="margin-top:6px"></p></div><div class="controls"><button class="button" data-act="copylist" id="copylist"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 6a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg> Share shortlist</button><button class="button primary" data-act="export"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Export CSV</button></div></div>
-<div id="browse" class="bar"><div class="source"><button id="local" data-source="local" class="active">Creator matches <span id="matches" class="badge">15</span></button></div>
+<div id="browse" class="bar"><div class="source"><h3 class="flex" id="local">Discovery results <span id="matches" class="badge">15</span></h3></div>
 <div class="controls" id="tools"><button class="button" data-act="filter"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg> Filters <span id="fc" hidden class="badge"></span></button>
 <select id="sort" aria-label="Sort matches"><option value="match">Best match</option><option value="med">Median views</option><option value="good">Reply consistency</option><option value="followers">Followers</option><option value="rep">Median replies</option></select>
-<button class="square" id="csv" data-act="export" title="Export results to CSV" aria-label="Export matches to CSV"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button></div></div>
+<button class="square" id="csv" data-act="export" title="Export results to CSV" aria-label="Export discovery results to CSV"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button></div></div>
 <div id="criteria" class="tags"></div><div id="deck"></div><div id="meta" class="line"></div>
 </section></main>
 <dialog id="modal" aria-labelledby="heading"><div class="line"><h2 id="heading"></h2><button class="square" data-act="close" aria-label="Close"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="inside"></div></dialog>
@@ -193,7 +193,7 @@ function analyze(){
 function sample(){let r=research[0];for(let [id,v] of Object.entries({handle:r.username,followers:r.followers,niche:r.brief,cam:r.presenter,demo:r.link1,paste:r.p.map(p=>[p[1],p[2],profile(r)+'/status/'+p[3]].join(',')).join('\n')}))$(id).value=v;analyze()}
 function csv(rows){return '\ufeff'+rows.map(row=>row.map(v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}).join(',')).join('\r\n')}
 function download(rows,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv(rows)],{type:'text/csv;charset=utf-8'}));a.download='Scoutlist-'+name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
-function exportRows(list){return [['Name','Handle','Profile','Platform','Topic','Followers','Median views','Average views','Median replies','Posts passed','Posts sampled','On camera','Demo 1','Demo 2','Viewer results','Assessment','Source','Review date','Relationship','Evidence source','Checks pending'],...list.map(r=>[r.name,r.username,profile(r),'X',r.brief,r.followers,r.med,r.avg,r.rep,r.good,r.n,r.presenter,r.link1,r.link2,r.output.join(' '),r.why,r.live?'Discovery via '+r.source.key:r.custom?'User entry':'Scoutlist',r.checked||'2026-12-17',r.live?'Research lead':'Researched prospect',r.source?.url||'',r.live?'Verify original work, camera and engagement':''])]}
+function exportRows(list){return [['Name','Handle','Profile','Platform','Topic','Followers','Median views','Average views','Median replies','Posts passed','Posts sampled','On camera','Demo 1','Demo 2','Viewer results','Assessment','Source','Review date','Relationship','Evidence source','Checks pending'],...list.map(r=>[r.name,r.username,profile(r),'X',r.brief,r.followers,r.med,r.avg,r.rep,r.good,r.n,r.presenter,r.link1,r.link2,r.output.join(' '),r.why,r.live?'Discovery via '+r.source.key:r.custom?'User entry':'Scoutlist',r.checked||'2026-12-17',r.live?'Research lead':'Researched prospect',r.source?.url||'',r.live?'Check original work and presenter. '+(r.n<15?'Incomplete sample. ':'')+(r.good*100<60*r.n?'Below the 60% reply target.':''):''])]}
 async function share(hash){let url=location.href.split('#')[0]+'#'+hash;try{await navigator.clipboard.writeText(url);if($('modal').open){let b=$('inside').querySelector('[data-share]');if(b)b.textContent='Link copied'}else toast('Shortlist link copied')}catch{window.prompt('Copy this link',url)}}
 
 let remote=[],scans=read('scans'),searchJob=null,info=null,networkError=false;
@@ -201,7 +201,7 @@ function topicOf(input){
  if(/^@\w{1,15}$/.test(input))return input;
  let raw=input.toLowerCase().replace(/on[- ]camera|face[- ]?cam|talking head|show(?:s|ing)? (?:their )?face/g,' ').trim();
  let a=parse(raw).terms.filter(t=>!['around','niche','who','influencer','than','looking','less','make','create','make','must','specializing','niches','brand','partner','audience','more','about','below','between','than','under','english','only','using','genre','good','engagement','decent','can','please','should','want','videos','upload','my','an','creator','youtubers','youtuber','live','showcase','how','social','post','per','followings'].includes(t));
- if(/\bai\b/.test(raw)&&(!a.length||!['ai','agents'].includes(a[0])))a.unshift('AI');
+ if(/\bai\b/.test(raw)&&(!a.length||a[0]!=='ai'))a.unshift('AI');
  if(!a.length&&/\bvideos?\b/.test(raw))a=['video'];
  return a.join(' ').slice(0,75)
 }
@@ -209,20 +209,21 @@ function leadRecord(a,i){
  let r=calculate({...a,brief:info.q,custom:true,live:true,output:[],rank:30+i,presenter:'Unconfirmed',checked:info.at.slice(0,10)});if(!r.n)r.med=r.avg=r.rep=null;
  r.link1=a.example?profile(r)+'/status/'+a.example:'';r.link2=a.clip?profile(r)+'/status/'+a.clip:'';
  r.why=a.hits?a.hits+' of '+a.scanned+' posts matched topic terms. '+a.excerpt:a.bioMatch?'Profile match · '+a.bio:'Found via '+a.source.key+' · '+a.source.label;
- r.why=r.why.slice(0,180);return r
+ r.why=r.why.length>=158?r.why.slice(0,156).replace(/\s+\S*$/,'')+'…':r.why;return r
 }
 async function scout(){
  if(searchJob)searchJob.abort();info=null;networkError=false;remote=[];searchJob=null;
  let q=topicOf(brief);if(q.length<2){render();return}
  let task=new AbortController();searchJob=task;render();
- let t=setTimeout(()=>task.abort(),44000)
+ const statusTimer=setTimeout(()=>{if(searchJob===task&&page==='home'&&$('progress6'))$('progress6').textContent='Reviewing public posts and checking follower ranges. Some searches take up to a minute.'},7700);
+ let t=setTimeout(()=>task.abort(),54000)
  try{
  let endpoint='https://scoutlist-ai.vercel.app/api/discover?'+new URLSearchParams({q,min:filters.min,max:filters.max,face:filters.face?'1':'0'});
  let response=await fetch(endpoint,{signal:task.signal,credentials:'omit',referrerPolicy:'no-referrer'});
  if(!response.ok)throw Error();let json=await response.json();if(searchJob!==task)return;
  if(!Array.isArray(json.results))throw Error();info=json;
  remote=json.results.filter(a=>/^\w{1,15}$/.test(a.username)&&Number.isInteger(a.followers)&&Array.isArray(a.p)&&a.p.every(p=>/^\d{4}-\d{2}-\d{2}$/.test(p[0])&&/^\d+$/.test(p[3]))&&/^https:\/\//.test(a.source.url)).map(leadRecord);
- }catch{if(searchJob===task){info=null;networkError=true}}finally{clearTimeout(t);if(searchJob===task){searchJob=null;render()}}
+ }catch{if(searchJob===task){info=null;networkError=true}}finally{clearTimeout(statusTimer);clearTimeout(t);if(searchJob===task){searchJob=null;render()}}
 }
 function reasons(r){
  let why=[];if(r.group)why.push('Check team account');if(r.n<15)why.push(r.n?r.n+' of 15 measured':'No post metrics');
@@ -239,11 +240,11 @@ function leadCard(r){
  return '<article class="card"><div class="line">'+identity(r)+bookmark(r)+'</div><div class="tags"><span class="pill topic">'+esc(r.source.key)+'</span><span class="pill">'+(r.clip?'Video found':'Camera unverified')+'</span></div>'+stats(r)+(r.n?strip(r):'')+'<p>'+esc(r.why)+'</p><div class="tags">'+reasons(r).map(t=>'<span class="pill c3">'+t+'</span>').join('')+'</div><div class="line foot"><button data-open="'+h+'">Review evidence '+icon('arrow')+'</button>'+link(r.link2||r.link1||profile(r),r.link2?'Check video':r.link1?'X post':'Profile')+'</div></article>'
 }
 function leadDetail(r){
- modal(r.name,'<div class="line" style="margin-top:10px">'+link(profile(r),'@'+r.username)+bookmark(r)+'</div><p>'+esc(r.bio)+'</p><div class="action"><b>Public lead · '+esc(r.checked)+'</b><p>'+esc(reasons(r).join(' · ')||'Passed the numerical screen. Confirm original work and audience before outreach.')+'</p></div>'+stats(r)+(r.n?strip(r):'')+'<h3>Why this account surfaced</h3><p>'+esc(r.source.label)+'</p>'+link(r.source.url,'View source · '+r.source.key)+'<p>'+esc(r.excerpt||'No recent topic post confirmed. Check the source and profile before relying on the association.')+'</p><div class="controls">'+(r.link1?link(r.link1,'Topic post'):'')+(r.link2?link(r.link2,'Review video'):'')+'</div><p>Follower and post data via FxEmbed. Video may show another person or just a screen. A linked account can be a guest or a mention. Verify ownership manually.</p>'+(r.n?'<details><summary>'+r.n+' posts with metrics</summary><table><thead><tr><th>Post</th><th>Views</th><th>Replies</th><th>Check</th></tr></thead><tbody>'+r.p.map(p=>'<tr><td>'+link(profile(r)+'/status/'+p[3],p[0])+'</td><td>'+fmt(p[1])+'</td><td>'+fmt(p[2])+'</td><td>'+(pass(p)?'Pass':'Below')+'</td></tr>').join('')+'</tbody></table></details>':''))
+ modal(r.name,'<div class="line" style="margin-top:10px">'+link(profile(r),'@'+r.username)+bookmark(r)+'</div><p>'+esc(r.bio)+'</p><div class="action"><b>Public lead · '+esc(r.checked)+'</b><p>'+esc(reasons(r).join(' · ')||'Passed the numerical screen. Confirm original work and audience before outreach.')+'</p></div>'+stats(r)+(r.n?strip(r):'')+'<h3>Why this account surfaced</h3><p>'+esc(r.source.label)+'</p>'+link(r.source.url,'View source · '+r.source.key)+'<p>'+esc(r.excerpt||'No recent topic post confirmed. Check the source and profile before relying on the association.')+'</p><div class="controls">'+(r.link1?link(r.link1,'Topic post'):'')+(r.link2?link(r.link2,'Review video'):'')+'</div><p>Follower and post data via FxEmbed. Review date in UTC. Video may show another person or just a screen. A linked account can be a guest or a mention. Verify ownership manually.</p>'+(r.n?'<details><summary>'+r.n+' posts with metrics</summary><table><thead><tr><th>Post</th><th>Views</th><th>Replies</th><th>Check</th></tr></thead><tbody>'+r.p.map(p=>'<tr><td>'+link(profile(r)+'/status/'+p[3],p[0])+'</td><td>'+fmt(p[1])+'</td><td>'+fmt(p[2])+'</td><td>'+(pass(p)?'Pass':'Below')+'</td></tr>').join('')+'</tbody></table></details>':''))
 }
 function networkView(matches,sort){
  let q=topicOf(brief),header='',supplement='',f=filters;
- if(searchJob)header='<div class="line notice full"><span class="spinner"></span>Searching public sources for “'+esc(q)+'” and checking X profiles…</div>';
+ if(searchJob)header='<div class="line notice full"><span class="spinner"></span><span id="progress6">Searching public sources for “'+esc(q)+'” and checking X profiles…</span></div>';
  else if(networkError)header='<div class="notice full">Live discovery did not respond. Saved matches are still available. <button class="flat" data-act="retry">Retry</button></div>';
  else if(info){
  let verified=remote.filter(r=>!pool().some(c=>slug(r)===slug(c))&&r.followers>=f.min&&r.followers<f.max&&(!f.topic||r.brief===f.topic));
@@ -251,13 +252,13 @@ function networkView(matches,sort){
  let strong=verified.filter(r=>!reasons(r).length),maybe=verified.filter(r=>reasons(r).length);
  let status=info.found+' X handles found · '+info.checked+' checked · '+verified.length+' new leads in range';
  let errors=Object.entries(info.sources).filter(x=>typeof x[1]==='string').map(x=>x[0]);
- header='<div class="notice full"><b>'+esc(info.q)+'</b> &nbsp; '+status+'<details><summary>Search details</summary><p>Topic directories and related public X accounts can include guests and organisations. ' +info.out+' outside the follower range. Follower counts and public timelines are checked through FxEmbed. Video needs a presenter check. Sources may be cached.</p><p>'+Object.entries(info.sources).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'</p><p>'+Object.entries(info.checks).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'</p></details></div>';
+ header='<div class="notice full"><b>'+esc(info.q)+'</b> &nbsp; '+status+'<details><summary>Search details</summary><p>Topic directories and related public X accounts can include guests and organisations. ' +info.out+' outside the follower range. Source mentions can overlap. Follower counts and public timelines are checked through FxEmbed. Video needs a presenter check. Sources may be cached.</p><p>'+Object.entries(info.sources).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'</p><p>'+Object.entries(info.checks).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'</p></details></div>';
  if(strong.length)supplement+='<h3 class="full">Passed the numbers · '+strong.length+'</h3>'+strong.map(leadCard).join('');
- if(maybe.length)supplement+='<section class="full"><h3>Needs review · '+maybe.length+'</h3><p class="muted">Within the follower range. Check the flagged criteria before adding these leads to a campaign.</p></section>'+maybe.map(leadCard).join('');
+ if(maybe.length)supplement+='<section class="full"><h3>Needs review · '+maybe.length+'</h3><p class="muted">These accounts are in range. Review the flags before using them in a campaign.</p></section>'+maybe.map(leadCard).join('');
  let loose=info.unresolved.filter(a=>/^\w{1,15}$/.test(a.username)&&!pool().some(c=>slug(c)===slug(a))&&/^https:\/\//.test(a.source.url));
- if(loose.length)supplement+='<section class="full panel"><h3>Unverified X references</h3><p>These handles appeared in public sources. Follower counts, engagement and camera status could not be verified. Excluded from matches.</p>'+loose.map(a=>'<div class="line ref">'+link(profile(a),'@'+a.username)+'<span>'+esc(a.source.label)+'</span>'+link(a.source.url,a.source.key)+'</div>').join('')+'</section>';
- if(!matches.length&&!supplement)supplement=empty('No verified leads for this search','Try a shorter phrase or a different follower range. '+(errors.length?'Some public sources are unavailable.':''),'<button class="button" data-act="retry">Try again</button><button class="button" data-act="reset">Reset</button>');
- results=[...matches,...strong,...maybe];$('matches').textContent=matches.length+strong.length;
+ if(loose.length)supplement+='<section class="full panel"><details style="margin:0"><summary>Unverified X references · '+loose.length+'</summary><p>These handles appeared in public sources. Follower counts, engagement and camera status could not be verified. Excluded from matches.</p>'+loose.map(a=>'<div class="line ref">'+link(profile(a),'@'+a.username)+'<span>'+esc(a.source.label)+'</span>'+link(a.source.url,a.source.key)+'</div>').join('')+'</details></section>';
+ if(!matches.length&&!verified.length)supplement=empty('No verified leads for this search','Try a shorter phrase or a different follower range. '+(errors.length?'Some public sources are unavailable.':''),'<button class="button" data-act="retry">Try again</button><button class="button" data-act="reset">Reset</button>')+supplement;
+ results=[...matches,...strong,...maybe];$('matches').textContent=results.length;
  $('csv').disabled=!results.length
  }
  return header+(matches.length?matches.map(card).join(''):!header?empty('No saved matches','Enter a specific topic to run live discovery.','<button class="button" data-act="reset">Reset</button>'):'')+supplement
