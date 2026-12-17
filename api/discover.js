@@ -140,7 +140,14 @@ async function search(q,min,max,face){
   a.score-=(a.group?20:0);a.score+=a.good*2+Math.min(5,hits.length)*3+(clip?(face?16:3):0)+(a.p.length===15?4:0)
  })
  const original=results.length;
- if(!q.startsWith('@'))results=results.filter(r=>(r.bioMatch||r.hits>=2||r.hits>0&&r.source.key==='Podcast')&&r.p.some(t=>Date.parse(t[0])>Date.now()-90*86400000));
+ for(let r of results){
+   r.profileOnly=!r.p.length;
+   if(r.profileOnly)r.score-=60;
+ }
+ if(!q.startsWith('@'))results=results.filter(r=>{
+   if(r.profileOnly)return r.bioMatch&&!r.group&&!r.scanned;
+   return (r.bioMatch||r.hits>=2||r.hits>0&&r.source.key==='Podcast')&&r.p.some(t=>Date.parse(t[0])>Date.now()-90*86400000)
+ });
  checks['Filtered for topic or recency']=original-results.length;
  return {q,at:new Date().toISOString(),sources,checks,found:seen.size+network.size,checked:picked.length+network.size,out,results:results.sort((a,b)=>b.score-a.score),unresolved:unresolved.slice(0,9)}
 }
@@ -151,7 +158,7 @@ async function run(q,min,max,face){
  if(hit&&Date.now()-Date.parse(hit.at)<1800000)return hit;
  if(jobs.has(key))return jobs.get(key);
  const job=search(q,min,max,face).then(data=>{
-   if(data.results.length){
+   if(data.results.some(r=>!r.profileOnly)){
     if(memory.size>=40)memory.delete(memory.keys().next().value);
     memory.set(key,data);
    }return data
@@ -165,6 +172,6 @@ module.exports=async (req,res)=>{
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const u=new URL(req.url,'https://example.org'),q=cut(u.searchParams.get('q'),75).replace(/[^\p{L}\p{N}@_.+# -]/gu,'').trim(),min=Math.max(0,Number(u.searchParams.get('min')||0)),max=Math.min(150000,Number(u.searchParams.get('max')||150000));
  if(q.length<2||!(max>min)||!Number.isInteger(max)||!Number.isInteger(min))return res.status(400).json({error:'Enter a topic or handle and a valid follower range.'});
- try{let data=await run(q,min,max,u.searchParams.get('face')==='1');res.setHeader('Cache-Control',data.results.length?'public, max-age=120, s-maxage=1800, stale-while-revalidate=3600':'public, max-age=15, s-maxage=30');return res.status(200).json(data)}
+ try{let data=await run(q,min,max,u.searchParams.get('face')==='1');res.setHeader('Cache-Control',data.results.some(r=>!r.profileOnly)?'public, max-age=120, s-maxage=1800, stale-while-revalidate=3600':'public, max-age=15, s-maxage=30');return res.status(200).json(data)}
  catch{return res.status(502).json({error:'Unable to complete discovery right now.'})}
 };
