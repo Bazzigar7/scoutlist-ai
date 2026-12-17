@@ -12,6 +12,14 @@ async function parallel(items,num,fn){
 }
 function counts(obj,k){obj[k]=(obj[k]||0)+1}
 function topics(s){return s.toLowerCase().split(/[^\p{L}\p{N}+#]+/u).filter(t=>t.length>1&&!['and','with','for','the','from'].includes(t)).slice(0,8).map(t=>t.length>4?t.replace(/s$/,''):t)}
+function creatorFit(a){
+ const n=a.name||'', b=a.bio||'';
+ const role=/\b(?:creator|youtuber|photographer|filmmaker|writer|author|storyteller|blogger|streamer|podcaster|presenter|journalist|coach|trainer|chef|educator|engineer|researcher|athlete|olympian|developer|artist|designer|founder|teacher|student|scientist|singer|guitarist|comedian|i|my)\b/i.test(b);
+ const org=/\b(?:official (?:account|page|partner|store)|brought to you by|we (?:are|build|make|help|offer|create)|our (?:team|products|mission|store|app)|bookshop|shop now|workout planner|international association|premier event|managed by|hosted by)\b/i.test(b)||/\b(?:labs?|studios?|magazine|inc|ltd|news|foundation|association|university|museum|agency|institute|corporation|network|store|books|podcast|gym)\b/i.test(n)||/(?:news|proGYM|daily)$/i.test(n);
+ const personal=/^\p{Lu}[\p{L}.'-]+ (?:\p{Lu}[\p{L}.'-]* ){0,2}\p{Lu}[\p{L}.'-]+(?:\s|$|[|,(·-])/u.test(n.trim());
+ if(org&&!role)return -100;
+ return (role?5:0)+(personal?2:0)+(org?-6:0);
+}
 async function search(q,min,max,face){
  const words=topics(q),seen=new Map(),sources={},checks={};
  const groups=['robot robotics robotic humanoid mechatronics','fitness bodyweight bodybuilding trainer strength powerlifting workout calisthenics weightlifting cardio','cooking cuisine cook chef recipe baking foodie culinary cookbook pastry kitchen foodie foodblogger','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
@@ -123,6 +131,8 @@ async function search(q,min,max,face){
     }
    }catch(e){counts(checks,'Network unavailable')}
  })
+ for(let c of candidates)c.score+=creatorFit(c);
+ if(!q.startsWith("@"))candidates=candidates.filter(c=>c.score>=0);
  candidates.sort((a,b)=>b.score-a.score||a.username.localeCompare(b.username));
  let results=candidates.slice(0,12);
  await parallel(results,5,async a=>{
