@@ -14,10 +14,17 @@ function counts(obj,k){obj[k]=(obj[k]||0)+1}
 function topics(s){return s.toLowerCase().split(/[^\p{L}\p{N}+#]+/u).filter(t=>t.length>1&&!['and','with','for','the','from'].includes(t)).slice(0,8).map(t=>t.length>4?t.replace(/s$/,''):t)}
 async function search(q,min,max,face){
  const words=topics(q),seen=new Map(),sources={},checks={};
- const groups=['robot robotics robotic humanoid mechatronics','fitness bodyweight bodybuilding trainer strength powerlifting workout calisthenics weightlifting cardio','cooking cuisine cook chef recipe baking foodie culinary cookbook','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
- const parts=words.map(w=>groups.find(g=>g.split(' ').includes(w))?.split(' ')||[w]);
- const relevant=(s)=>{let toks=String(s||'').toLowerCase().replace(/https?:\/\/\S+/g,' ').split(/[^\p{L}\p{N}+#]+/u);return parts.length>0&&parts.filter(g=>g.some(w=>toks.some(t=>t===w||w.length>=4&&t.startsWith(w)))).length>=Math.min(2,parts.length)};
+ const groups=['robot robotics robotic humanoid mechatronics','fitness bodyweight bodybuilding trainer strength powerlifting workout calisthenics weightlifting cardio','cooking cuisine cook chef recipe baking foodie culinary cookbook pastry kitchen foodie foodblogger','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
+ const parts=words.map(w=>groups.find(g=>g.split(' ').some(t=>t===w||t===w+'s'))?.split(' ')||[w]);
+ const relevant=(s)=>{let toks=String(s||'').toLowerCase().replace(/https?:\/\/\S+/g,' ').split(/[^\p{L}\p{N}+#]+/u);return parts.length>0&&parts.filter(g=>g.some(w=>toks.some(t=>t===w||t===w+'s'||w.length>=5&&t.startsWith(w)&&t.length<=w.length+4))).length>=Math.min(2,parts.length)};
  const seeds=[];
+ // Public sources used only to find other accounts. Never count seeds as matches by default.
+ const hubs={
+  robot:['therobotreport','ieeeras','roboticsstack'],
+  fitness:['MensHealthMag','bodybuildingcom','muscle_fitness'],
+  cooking:['FoodNetwork','bonappetit','foodandwine','seriouseats']
+ };
+ if(!q.startsWith('@'))for(let h of hubs[parts[0]?.[0]]||[])seeds.push({h,rank:68});
  function add(h,key,label,url,weight=1){
    h=String(h||'').trim().replace(/^@/,'');
    if(!/^\w{1,15}$/.test(h)||/^(?:i|search|home|share|intent|twitter|about|x|hashtag|messages|explore|settings|notifications|privacy|login|signup)$/i.test(h)||!/^https:\/\//.test(url))return;
@@ -68,6 +75,7 @@ async function search(q,min,max,face){
  })
  ]);
  let ranked=[...seen.values()].sort((a,b)=>b.weight-a.weight);
+ for(let r of ranked)if(['Wikipedia','Podcast'].includes(r.refs[0].key))seeds.push({h:r.h,rank:r.refs[0].key==='Podcast'?4:2});
  let candidates=[],unresolved=[],out=0;const cache=new Map()
  const picked=[],bins=new Map();
  for(let a of ranked){let key=a.refs[0].key;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(a)}
@@ -75,7 +83,7 @@ async function search(q,min,max,face){
  await parallel(picked,5,async a=>{
    let data;try{data=await get(base+'profile/'+a.h+'?about_account=1',3200)}catch(e){counts(checks,'Profile '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
    let u=data?.profile||data?.user;
-   if(!u?.screen_name){
+   if(!u?.screen_name&&a.refs[0].key!=='Wikipedia'){
      try{
       let t=await get(base+'profile/'+a.h+'/statuses?count=90&with_replies=1',4200);
       cache.set(a.h.toLowerCase(),t);
@@ -88,7 +96,7 @@ async function search(q,min,max,face){
      let post=a.refs.map(r=>r.url.match(/^https:\/\/x\.com\/\w+\/status\/(\d+)/)?.[1]).find(Boolean);
      if(post)try{let result=await get(base+'status/'+post,2800);u=result.status?.author;counts(checks,'Author from post')}catch(e){counts(checks,'Post unavailable')}
    }
-   if(!u?.screen_name&&!cache.has(a.h.toLowerCase())){
+   if(!u?.screen_name&&!cache.has(a.h.toLowerCase())&&a.weight>5){
      try{let m=await get(base+'profile/'+a.h+'/media?count=5',2300);
      u=m.results?.find(t=>t.author?.screen_name?.toLowerCase()===a.h.toLowerCase())?.author;
      if(u)counts(checks,'Author from media')}catch(e){counts(checks,'Media '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
@@ -102,7 +110,7 @@ async function search(q,min,max,face){
    candidates.push({bioMatch:relevant(bio+' '+u.name),username:u.screen_name,name:cut(u.name,55)||u.screen_name,followers:u.followers,bio,source:a.refs[0],score:(relevant(bio)?9:0)+Math.min(8,a.weight)})
  });
  const network=new Set();
- await parallel(seeds.sort((a,b)=>b.rank-a.rank).slice(0,4),3,async ({h})=>{
+ await parallel([...new Map(seeds.sort((a,b)=>b.rank-a.rank).map(s=>[s.h.toLowerCase(),s])).values()].slice(0,6),3,async ({h})=>{
    try{
     let follow=await get(base+'profile/'+h+'/following?count=80',4500);
     counts(checks,'Public networks');
@@ -136,6 +144,20 @@ async function search(q,min,max,face){
  checks['Filtered for topic or recency']=original-results.length;
  return {q,at:new Date().toISOString(),sources,checks,found:seen.size+network.size,checked:picked.length+network.size,out,results:results.sort((a,b)=>b.score-a.score),unresolved:unresolved.slice(0,9)}
 }
+const memory=new Map(),jobs=new Map();
+async function run(q,min,max,face){
+ const key=JSON.stringify([q.toLowerCase(),min,max,face]);
+ const hit=memory.get(key);
+ if(hit&&Date.now()-Date.parse(hit.at)<1800000)return hit;
+ if(jobs.has(key))return jobs.get(key);
+ const job=search(q,min,max,face).then(data=>{
+   if(data.results.length){
+    if(memory.size>=40)memory.delete(memory.keys().next().value);
+    memory.set(key,data);
+   }return data
+ }).finally(()=>jobs.delete(key));
+ jobs.set(key,job);return job
+}
 module.exports=async (req,res)=>{
  const origin=req.headers.origin;
  if(origin==='https://bazzigar7.github.io')res.setHeader('Access-Control-Allow-Origin',origin);
@@ -143,6 +165,6 @@ module.exports=async (req,res)=>{
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const u=new URL(req.url,'https://example.org'),q=cut(u.searchParams.get('q'),75).replace(/[^\p{L}\p{N}@_.+# -]/gu,'').trim(),min=Math.max(0,Number(u.searchParams.get('min')||0)),max=Math.min(150000,Number(u.searchParams.get('max')||150000));
  if(q.length<2||!(max>min)||!Number.isInteger(max)||!Number.isInteger(min))return res.status(400).json({error:'Enter a topic or handle and a valid follower range.'});
- try{let data=await search(q,min,max,u.searchParams.get('face')==='1');res.setHeader('Cache-Control','public, max-age=120, s-maxage=1800, stale-while-revalidate=3600');return res.status(200).json(data)}
+ try{let data=await run(q,min,max,u.searchParams.get('face')==='1');res.setHeader('Cache-Control',data.results.length?'public, max-age=120, s-maxage=1800, stale-while-revalidate=3600':'public, max-age=15, s-maxage=30');return res.status(200).json(data)}
  catch{return res.status(502).json({error:'Unable to complete discovery right now.'})}
 };
