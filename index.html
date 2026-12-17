@@ -218,7 +218,8 @@ async function scout(){
  const statusTimer=setTimeout(()=>{if(searchJob===task&&page==='home'&&$('progress6'))$('progress6').textContent='Reviewing public posts and checking follower ranges. Some searches take up to a minute.'},7700);
  let t=setTimeout(()=>task.abort(),54000)
  try{
- let endpoint='https://scoutlist-ai.vercel.app/api/discover?'+new URLSearchParams({q,min:filters.min,max:filters.max,face:filters.face?'1':'0'});
+ const apiOrigin = location.hostname === 'bazzigar7.github.io' ? 'https://getscoutlist.vercel.app' : '';
+ let endpoint=apiOrigin+'/api/discover?'+new URLSearchParams({q,min:filters.min,max:filters.max,face:filters.face?'1':'0'});
  let response=await fetch(endpoint,{signal:task.signal,credentials:'omit',referrerPolicy:'no-referrer'});
  if(!response.ok)throw Error();let json=await response.json();if(searchJob!==task)return;
  if(!Array.isArray(json.results))throw Error();info=json;
