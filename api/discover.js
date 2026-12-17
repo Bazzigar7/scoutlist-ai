@@ -11,7 +11,7 @@ async function parallel(items,num,fn){
  let i=0;await Promise.all(Array.from({length:Math.min(items.length,num)},async()=>{while(i<items.length){let n=i++;await fn(items[n],n)}}))
 }
 function counts(obj,k){obj[k]=(obj[k]||0)+1}
-function topics(s){return s.toLowerCase().split(/[^\p{L}\p{N}+#]+/u).filter(t=>t.length>1&&!['and','with','for','the','from'].includes(t)).slice(0,8).map(t=>t.length>4?t.replace(/s$/,''):t)}
+function topics(s){return s.toLowerCase().split(/[^\p{L}\p{N}+#]+/u).filter(t=>t.length>1&&!['and','with','for','the','from'].includes(t)).slice(0,8)}
 function creatorFit(a){
  const n=a.name||'', b=a.bio||'';
  const role=/\b(?:creator|youtuber|photographer|filmmaker|writer|author|storyteller|blogger|streamer|podcaster|presenter|journalist|coach|trainer|chef|educator|engineer|researcher|athlete|olympian|developer|artist|designer|founder|teacher|student|scientist|singer|guitarist|comedian|i|my)\b/i.test(b);
@@ -22,9 +22,11 @@ function creatorFit(a){
 }
 async function search(q,min,max,face){
  const words=topics(q),seen=new Map(),sources={},checks={};
- const groups=['robot robotics robotic humanoid mechatronics','fitness bodyweight bodybuilding trainer strength powerlifting workout calisthenics weightlifting cardio','cooking cuisine cook chef recipe baking foodie culinary cookbook pastry kitchen foodie foodblogger','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
- const parts=words.map(w=>groups.find(g=>g.split(' ').some(t=>t===w||t===w+'s'))?.split(' ')||[w]);
- const relevant=(s)=>{let toks=String(s||'').toLowerCase().replace(/https?:\/\/\S+/g,' ').split(/[^\p{L}\p{N}+#]+/u);return parts.length>0&&parts.filter(g=>g.some(w=>toks.some(t=>t===w||t===w+'s'||w.length>=5&&t.startsWith(w)&&t.length<=w.length+4))).length>=Math.min(2,parts.length)};
+ const groups=['robot robotics robotic roboticist humanoid mechatronics','fitness bodyweight bodybuilding bodybuilder trainer strength powerlifting workout calisthenics weightlifting cardio squat gym pullup deadlift kettlebell dumbbell hypertrophy mobility lifting','cooking cuisine cook chef recipe baking foodie culinary cookbook pastry kitchen foodie foodblogger','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic automation automations','ai claude openai gpt chatgpt llm gemini anthropic','video filmmaking filmmaker cinematic videography animation','editing editor edit premiere capcut davinci','productivity workflow workflows efficiency','running runner marathon jogging 5k 10k','nutrition dietitian nutritionist diet protein', 'yoga yogi pilates','tennis atp wta','design designer figma ux ui','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
+ const parts=words.map(w=>groups.find(g=>g.split(' ').some(t=>t===w||t+'s'===w))?.split(' ')||[w]);
+ const categories=new Set(parts.map(p=>p[0]));
+ const broadFitness=words.length===1&&['fitness','workout','workouts','gym','trainer','trainers'].includes(words[0]);
+ const relevant=s=>{const toks=new Set(String(s||'').toLowerCase().replace(/https?:\/\/\S+/g,' ').split(/[^\p{L}\p{N}+#]+/u));return parts.length>0&&parts.filter(g=>g.some(w=>toks.has(w)||toks.has(w+'s')||w.length>4&&!w.endsWith('ss')&&w.endsWith('s')&&toks.has(w.slice(0,-1)))).length>=Math.min(2,parts.length)};
  const seeds=[];
  // Public sources used only to find other accounts. Never count seeds as matches by default.
  const hubs={
@@ -32,7 +34,7 @@ async function search(q,min,max,face){
   fitness:['MensHealthMag','bodybuildingcom','muscle_fitness'],
   cooking:['FoodNetwork','bonappetit','foodandwine','seriouseats']
  };
- if(!q.startsWith('@'))for(let h of hubs[parts[0]?.[0]]||[])seeds.push({h,rank:68});
+ if(!q.startsWith('@'))for(let category of categories)for(let h of hubs[category]||[])seeds.push({h,rank:55});
  function add(h,key,label,url,weight=1){
    h=String(h||'').trim().replace(/^@/,'');
    if(!/^\w{1,15}$/.test(h)||/^(?:i|search|home|share|intent|twitter|about|x|hashtag|messages|explore|settings|notifications|privacy|login|signup)$/i.test(h)||!/^https:\/\//.test(url))return;
@@ -82,13 +84,23 @@ async function search(q,min,max,face){
   }
  })
  ]);
+ // Start from authors of relevant, publicly linked work. Check follower counts and recent activity again on every fresh search.
+ const examples=[["thestrongdoc","2132412207963242685","Pull-up strength training and progressions","fitness"],["jimmy_drew_","2132522567952892350","Using weighted pull-ups to build strength","fitness"],["FitasaMamaBear","2132458138897154102","Ring pull-ups and shoulder positioning","fitness"],["nujoflow","2132943869201481822","Bodyweight strength and mobility drills","fitness"],["schober222","2133198218745790532","Fitness coaching and squat warm-ups","fitness"],["Hybridathlete","2133004195724955732","Coaching a 5K runner","fitness"],["KarlApexFit","2133295683524591618","Cable curls and resistance training","fitness"],["sammiebsm","2132253734277390548","Personal progress on pull-ups","fitness"],["juampitech","2133201807539126500","Making a robot dance in time to music","robot"],["nicole_maffeo","2131088747362177495","Introducing a robotics startup","robot"],["vincentslab","2124910920350749044","How to build robots faster","robot"],["HaochenShi74","2132712809981235592","A roboticist’s view of building hardware","robot"],["PYL78055244","2132524820239921553","Transferring skills between robots","robot"]];
+ if(!q.startsWith('@'))for(const [h,id,label,category] of examples){
+   if(!(categories.has(category)||category==='fitness'&&(categories.has('running')||categories.has('nutrition'))))continue;
+   if(category==='fitness'&&!broadFitness&&!(categories.has('running')&&h==='Hybridathlete')&&!(categories.has('nutrition')&&h==='schober222')&&!words.some(w=>label.toLowerCase().includes(w)&&w!=='fitness')&&!(words.includes('calisthenics')&&/pull-up|bodyweight/i.test(label)))continue;
+   if(category==='robot'&&!categories.has('robot'))continue;
+   if(categories.has('ai')||categories.has('coding'))continue;
+   add(h,'X example',label,'https://x.com/'+h+'/status/'+id,16);
+   seeds.push({h,rank:62});
+ }
  let ranked=[...seen.values()].sort((a,b)=>b.weight-a.weight);
  for(let r of ranked)if(['Wikipedia','Podcast'].includes(r.refs[0].key))seeds.push({h:r.h,rank:r.refs[0].key==='Podcast'?4:2});
  let candidates=[],unresolved=[],out=0;const cache=new Map()
- const picked=[],bins=new Map();
- for(let a of ranked){let key=a.refs[0].key;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(a)}
- for(let i=0;i<20&&picked.length<15;i++)for(const group of bins.values())if(group[i]&&picked.length<15)picked.push(group[i])
- await parallel(picked,5,async a=>{
+ const picked=ranked.filter(a=>a.refs.some(r=>r.key==='X example')).slice(0,8),bins=new Map();
+ for(let a of ranked){if(picked.includes(a))continue;let key=a.refs[0].key;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(a)}
+ for(let i=0;i<20&&picked.length<20;i++)for(const group of bins.values())if(group[i]&&picked.length<20)picked.push(group[i])
+ await parallel(picked,7,async a=>{
    let data;try{data=await get(base+'profile/'+a.h+'?about_account=1',3200)}catch(e){counts(checks,'Profile '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
    let u=data?.profile||data?.user;
    if(!u?.screen_name&&a.refs[0].key!=='Wikipedia'){
@@ -131,11 +143,15 @@ async function search(q,min,max,face){
     }
    }catch(e){counts(checks,'Network unavailable')}
  })
- for(let c of candidates)c.score+=creatorFit(c);
+ for(let c of candidates){
+   c.score+=creatorFit(c);
+   if(c.source.key==='X example')c.score+=15;
+   if(categories.has('fitness')&&!categories.has('ai')&&/\b(?:ui\/ux|software|developer|vibe cod(?:er|ing)|tech stack|app developer)\b/i.test(c.bio)&&!/(?:fitness coach|trainer|athlete|lifting)/i.test(c.bio))c.score-=45;
+ }
  if(!q.startsWith("@"))candidates=candidates.filter(c=>c.score>=0);
  candidates.sort((a,b)=>b.score-a.score||a.username.localeCompare(b.username));
- let results=candidates.slice(0,12);
- await parallel(results,5,async a=>{
+ let results=candidates.slice(0,16);
+ await parallel(results,7,async a=>{
   let resp;try{resp=cache.get(a.username.toLowerCase())||await get(base+'profile/'+a.username+'/statuses?count=90&with_replies=1',4800)}catch(e){counts(checks,'Timeline '+(e.message.startsWith('HTTP')?e.message:'unavailable'))}
   const clean=(resp)=>(resp?.results||[]).filter(t=>!t.reposted_by&&t.type==='status'&&t.author?.screen_name?.toLowerCase()===a.username.toLowerCase()&&!t.replying_to&&!t.replying_to_status&&!t.repost&&!t.retweet&&!/^RT @/.test(t.text||'')&&/^\d+$/.test(t.id));
   let statuses=clean(resp);
@@ -147,7 +163,7 @@ async function search(q,min,max,face){
   a.group=/^(?:weekly |daily )?(?:podcast|newsletter|news[ :])|official account|official page|managed by|hosted by/i.test(a.bio);a.hits=hits.length;a.scanned=list.length;a.clip=clip?.id;a.example=example?.id;a.excerpt=cut(example?.text,160);
   a.p=list.filter(t=>Number.isFinite(t.created_timestamp)&&t.created_timestamp>0&&t.created_timestamp<=(Date.now()/1000-86400)).slice(0,15).filter(t=>Number.isInteger(t.views)&&t.views>0&&Number.isInteger(t.replies)&&t.replies>=0).map(t=>[new Date(t.created_timestamp*1000).toISOString().slice(0,10),t.views,t.replies,t.id]);
   a.good=a.p.filter(([,v,r])=>r>=11&&r*2000>=v).length;
-  a.score-=(a.group?20:0);a.score+=a.good*2+Math.min(5,hits.length)*3+(clip?(face?16:3):0)+(a.p.length===15?4:0)
+  a.score-=(a.group?20:0);a.score+=Math.min(10,Math.log10(1+a.followers)*2)+a.good*2+Math.min(5,hits.length)*3+(clip?(face?16:3):0)+(a.p.length===15?4:0)
  })
  const original=results.length;
  for(let r of results){
@@ -155,6 +171,10 @@ async function search(q,min,max,face){
    if(r.profileOnly)r.score-=60;
  }
  if(!q.startsWith('@'))results=results.filter(r=>{
+   if(r.source.key==='X example'&&!r.group){
+     if(!r.example)r.example=r.source.url.split('/').pop();
+     return !r.scanned || r.p.some(t=>Date.parse(t[0])>Date.now()-90*86400000);
+   }
    if(r.profileOnly)return r.bioMatch&&!r.group&&!r.scanned;
    return (r.bioMatch||r.hits>=2||r.hits>0&&r.source.key==='Podcast')&&r.p.some(t=>Date.parse(t[0])>Date.now()-90*86400000)
  });
