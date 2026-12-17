@@ -22,7 +22,7 @@ function creatorFit(a){
 }
 async function search(q,min,max,face){
  const words=topics(q),seen=new Map(),sources={},checks={};
- const groups=['robot robotics robotic roboticist humanoid mechatronics','fitness bodyweight bodybuilding bodybuilder trainer strength powerlifting workout calisthenics weightlifting cardio squat gym pullup deadlift kettlebell dumbbell hypertrophy mobility lifting','cooking cuisine cook chef recipe baking foodie culinary cookbook pastry kitchen foodie foodblogger','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic automation automations','ai claude openai gpt chatgpt llm gemini anthropic','video filmmaking filmmaker cinematic videography animation','editing editor edit premiere capcut davinci','productivity workflow workflows efficiency','running runner marathon jogging 5k 10k','nutrition dietitian nutritionist diet protein', 'yoga yogi pilates','tennis atp wta','design designer figma ux ui','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
+ const groups=['robot robotics robotic roboticist humanoid mechatronics','fitness bodyweight bodybuilding bodybuilder trainer strength powerlifting workout calisthenics weightlifting cardio squat gym pullup deadlift kettlebell dumbbell hypertrophy mobility lifting','cooking cuisine cook chef recipe baking foodie culinary cookbook pastry kitchen foodie foodblogger','gaming gamer gameplay streamer esports','fashion stylist menswear womenswear outfit','photography photographer camera lens','crypto blockchain web3 defi ethereum bitcoin','skincare makeup beauty cosmetics','music musician producer guitarist singer songwriter','coding developer coder programming','agent agents agentic automation automations','ai claude openai gpt chatgpt llm gemini anthropic','video filmmaking filmmaker cinematic videography animation','editing editor edit edited premiere capcut davinci cuts edits footage seedance aftereffects','productivity workflow workflows efficiency inbox calendar scheduling tasks automating automate','running runner marathon jogging 5k 10k','nutrition dietitian nutritionist diet protein', 'yoga yogi pilates','tennis atp wta','design designer figma ux ui','travel backpacker traveller traveler wanderlust','automotive car cars motorsport supercar'];
  const parts=words.map(w=>groups.find(g=>g.split(' ').some(t=>t===w||t+'s'===w))?.split(' ')||[w]);
  const categories=new Set(parts.map(p=>p[0]));
  const broadFitness=words.length===1&&['fitness','workout','workouts','gym','trainer','trainers'].includes(words[0]);
@@ -91,6 +91,26 @@ async function search(q,min,max,face){
    if(category==='fitness'&&!broadFitness&&!(categories.has('running')&&h==='Hybridathlete')&&!(categories.has('nutrition')&&h==='schober222')&&!words.some(w=>label.toLowerCase().includes(w)&&w!=='fitness')&&!(words.includes('calisthenics')&&/pull-up|bodyweight/i.test(label)))continue;
    if(category==='robot'&&!categories.has('robot'))continue;
    if(categories.has('ai')||categories.has('coding'))continue;
+   add(h,'X example',label,'https://x.com/'+h+'/status/'+id,16);
+   seeds.push({h,rank:62});
+ }
+ // Use linked work to discover creators and peers. Profiles still go through the live checks.
+ const brief=q.trim().toLowerCase();
+ const track=/^(?:ai )?(?:productivity|workflows?|automation|productivity workflows?)(?: tools?)?$/.test(brief)?0:/^(?:ai )?(?:video(?: editing| editors?| production| generation)?|editing|film(?:making)?|motion design)(?: tools?)?$/.test(brief)?1:-1;
+ if(track>=0)for(const [h,id,label,kind] of [["AdemolaJoshua01","2132599615396479483","Automating a workflow in Claude",0],
+   ["andreyzagoruiko","2115329907492557164","Hands-on review of Claude Duet",0],
+   ["JJEnglert","2130072675301113904","Five AI agents for work and daily tasks",0],
+   ["marryevan999","2128342916771045647","Planning content from an inbox with ChatGPT",0],
+   ["Nowak1990P","2133144820952568139","Comparing OpenBot and Claude Code on existing projects",0],
+   ["gippp69","2124465804598984807","Running scheduled work overnight with Claude Code",0],
+   ["Nandakishorm1","2133290998222704674","Live offline editing in VegaFlow",1],
+   ["nickvasilescu","2132322760965886059","Testing Astra for video editing",1],
+   ["Tech_babby","2128075140420325568","Offering AI video editing as a service",1],
+   ["iiamjeph","2132853277637452283","Producing a Seedance trailer with Pollo MCP and Claude",1],
+   ["web3_tech_","2132727854479847437","Orbit camera perspective and Seedance vocal test",1],
+   ["Munna00_1","2131770965348524479","Making an AI film with Pollo MCP and ChatGPT",1],
+   ["dannyofcrypto","2131261901028143346","Turning one shot into multiple angles with Orbit",1]]){
+   if(kind!==track)continue;
    add(h,'X example',label,'https://x.com/'+h+'/status/'+id,16);
    seeds.push({h,rank:62});
  }
@@ -172,7 +192,7 @@ async function search(q,min,max,face){
  }
  if(!q.startsWith('@'))results=results.filter(r=>{
    if(r.source.key==='X example'&&!r.group){
-     if(!r.example)r.example=r.source.url.split('/').pop();
+     if(!r.example){r.example=r.source.url.split('/').pop();r.excerpt=r.source.label}
      return !r.scanned || r.p.some(t=>Date.parse(t[0])>Date.now()-90*86400000);
    }
    if(r.profileOnly)return r.bioMatch&&!r.group&&!r.scanned;
